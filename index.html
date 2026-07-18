@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>電球 スイッチ 論理パズル</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .switch-btn {
+    width: 80px; height: 44px; border-radius: 22px;
+    position: relative; cursor: pointer;
+    transition: all 0.3s; border: none; outline: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  .switch-btn.off { background: #9ca3af; }
+  .switch-btn.on  { background: #f59e0b; }
+  .switch-btn::after {
+    content: ''; position: absolute; top: 4px; width: 36px; height: 36px;
+    border-radius: 50%; background: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    transition: left 0.3s;
+  }
+  .switch-btn.off::after { left: 4px; }
+  .switch-btn.on::after  { left: 40px; }
+  .switch-btn:disabled { cursor: not-allowed; opacity: 0.7; }
+
+  .bulb-svg { transition: all 0.5s; }
+  .bulb-glow { filter: drop-shadow(0 0 12px #fbbf24); }
+
+  .room-panel {
+    border-radius: 20px; padding: 20px;
+    transition: all 0.4s;
+  }
+  .room1-panel { background: linear-gradient(135deg,#e0f2fe,#bfdbfe); }
+  .room2-panel { background: linear-gradient(135deg,#fef9c3,#fef08a); }
+  .room2-panel.dark { background: linear-gradient(135deg,#1e1b4b,#312e81); }
+
+  .choice-btn {
+    padding: 10px 14px; border-radius: 12px; border: 2px solid #c7d2fe;
+    background: white; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+    transition: all 0.2s; text-align: left;
+  }
+  .choice-btn:hover:not(:disabled) { background: #eef2ff; border-color: #818cf8; }
+  .choice-btn.selected { background: #4f46e5; color: white; border-color: #4338ca; }
+  .choice-btn.correct { background: #d1fae5; border-color: #10b981; color: #065f46; }
+  .choice-btn.wrong   { background: #fee2e2; border-color: #ef4444; color: #991b1b; }
+
+  .hint-step { padding: 8px 12px; background: #fffbeb; border-left: 3px solid #f59e0b; border-radius: 0 8px 8px 0; font-size: 0.8rem; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+  .shake { animation: shake 0.4s ease; }
+  @keyframes pop { 0%,100%{transform:scale(1)} 50%{transform:scale(1.1)} }
+  .pop { animation: pop 0.3s ease; }
+</style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-100 via-blue-50 to-indigo-50 flex flex-col items-center p-4">
+
+<div class="w-full max-w-lg">
+  <div class="text-center mb-4">
+    <h1 class="text-3xl font-bold text-indigo-900 mb-1">電球 スイッチ 論理パズル</h1>
+    <p class="text-indigo-500 text-sm">どのスイッチが電球につながっているか推理しよう！</p>
+  </div>
+
+  <!-- Stats -->
+  <div class="flex justify-between bg-white rounded-xl shadow px-4 py-2 mb-4">
+    <div class="text-center">
+      <div class="text-xs text-gray-400">問題</div>
+      <div id="puzzle-num" class="text-xl font-bold text-indigo-700">1 / 10</div>
+    </div>
+    <div class="text-center">
+      <div class="text-xs text-gray-400">スコア</div>
+      <div id="score" class="text-xl font-bold text-green-600">0</div>
+    </div>
+    <div class="text-center">
+      <div class="text-xs text-gray-400">ベスト</div>
+      <div id="best-score" class="text-xl font-bold text-amber-600">-</div>
+    </div>
+    <div class="text-center">
+      <div class="text-xs text-gray-400">ヒント</div>
+      <div id="hint-count" class="text-xl font-bold text-purple-600">3</div>
+    </div>
+  </div>
+
+  <!-- Room 1: Switches -->
+  <div class="room1-panel mb-4" id="room1">
+    <div class="font-bold text-blue-800 mb-3 flex items-center gap-2">
+      <span>🚪 部屋1（スイッチ室）</span>
+      <span id="room-tag" class="text-xs bg-blue-200 text-blue-700 px-2 py-0.5 rounded-full font-bold">現在地</span>
+    </div>
+    <div class="flex gap-6 justify-center mb-3">
+      <div class="flex flex-col items-center gap-2" id="sw-col-0">
+        <button class="switch-btn off" id="sw-0" onclick="toggleSwitch(0)" aria-label="スイッチ1" aria-pressed="false">
+        </button>
+        <span class="text-sm font-bold text-blue-700">スイッチ A</span>
+        <span id="sw-label-0" class="text-xs text-gray-500">OFF</span>
+      </div>
+      <div class="flex flex-col items-center gap-2" id="sw-col-1">
+        <button class="switch-btn off" id="sw-1" onclick="toggleSwitch(1)" aria-label="スイッチ2" aria-pressed="false">
+        </button>
+        <span class="text-sm font-bold text-blue-700">スイッチ B</span>
+        <span id="sw-label-1" class="text-xs text-gray-500">OFF</span>
+      </div>
+      <div class="flex flex-col items-center gap-2" id="sw-col-2">
+        <button class="switch-btn off" id="sw-2" onclick="toggleSwitch(2)" aria-label="スイッチ3" aria-pressed="false">
+        </button>
+        <span class="text-sm font-bold text-blue-700">スイッチ C</span>
+        <span id="sw-label-2" class="text-xs text-gray-500">OFF</span>
+      </div>
+    </div>
+    <!-- Timer info -->
+    <div class="text-xs text-blue-600 text-center" id="switch-info">
+      スイッチをON/OFFして部屋2へ移動しよう。移動後は戻れない！
+    </div>
+  </div>
+
+  <!-- Move button -->
+  <div class="flex justify-center mb-4">
+    <button onclick="moveToRoom2()" id="move-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3 rounded-xl shadow transition" aria-label="部屋2に移動">
+      🚶 部屋2に移動する（一度移動すると戻れない）
+    </button>
+  </div>
+
+  <!-- Room 2: Bulb -->
+  <div class="room2-panel dark mb-4 hidden" id="room2" aria-live="polite">
+    <div class="font-bold text-yellow-200 mb-3">💡 部屋2（電球室）</div>
+    <div class="flex justify-center mb-4">
+      <svg width="120" height="150" viewBox="0 0 120 150" class="bulb-svg" id="bulb-svg" role="img" aria-label="電球">
+        <!-- Bulb shape -->
+        <path d="M60 10 C30 10 12 30 12 55 C12 80 30 95 38 110 L82 110 C90 95 108 80 108 55 C108 30 90 10 60 10Z" fill="#374151" id="bulb-glass"/>
+        <rect x="40" y="110" width="40" height="8" rx="3" fill="#6b7280" id="bulb-base1"/>
+        <rect x="43" y="118" width="34" height="8" rx="3" fill="#6b7280" id="bulb-base2"/>
+        <rect x="46" y="126" width="28" height="8" rx="3" fill="#6b7280" id="bulb-base3"/>
+        <!-- Filament -->
+        <path d="M48 75 L52 65 L56 75 L60 65 L64 75 L68 65 L72 75" stroke="#9ca3af" stroke-width="2.5" fill="none" id="filament"/>
+        <!-- Shine effect (hidden by default) -->
+        <circle cx="60" cy="55" r="22" fill="rgba(251,191,36,0.0)" id="bulb-shine"/>
+        <!-- Heat waves (hidden) -->
+        <path d="M35 30 Q40 20 45 30" stroke="transparent" stroke-width="2" fill="none" id="heat1"/>
+        <path d="M73 28 Q78 18 83 28" stroke="transparent" stroke-width="2" fill="none" id="heat2"/>
+      </svg>
+    </div>
+    <!-- Bulb state -->
+    <div class="text-center mb-3">
+      <div id="bulb-state" class="text-lg font-bold text-gray-300">電球の状態を確認中...</div>
+      <div id="heat-state" class="text-sm text-gray-400 mt-1"></div>
+    </div>
+    <!-- Observation info -->
+    <div id="obs-info" class="text-xs text-gray-400 text-center mb-2"></div>
+  </div>
+
+  <!-- Answer section (shown after moving) -->
+  <div class="bg-white rounded-2xl shadow-lg p-5 hidden" id="answer-section">
+    <div class="font-bold text-indigo-700 mb-3">どのスイッチが電球に繋がっている？</div>
+    <div class="flex flex-col gap-2 mb-3" id="answer-choices"></div>
+    <div id="answer-result" class="hidden mt-3 text-center font-bold text-lg"></div>
+    <div id="answer-explanation" class="hidden mt-2 p-3 bg-indigo-50 rounded-xl text-xs text-indigo-800"></div>
+  </div>
+
+  <!-- Hint section -->
+  <div class="mt-3" id="hint-section">
+    <button onclick="showHint()" class="bg-purple-400 hover:bg-purple-500 text-white font-bold px-4 py-2 rounded-xl shadow transition text-sm w-full" aria-label="ヒントを見る">
+      💡 ヒントを見る（残り <span id="hint-remain">3</span> 回）
+    </button>
+    <div class="flex flex-col gap-2 mt-2" id="hints-shown"></div>
+  </div>
+
+  <!-- Next puzzle -->
+  <div class="flex gap-3 justify-center mt-4">
+    <button onclick="nextPuzzle()" id="next-btn" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2.5 rounded-xl shadow transition" aria-label="次の問題">次の問題 →</button>
+    <button onclick="restartAll()" id="restart-btn" class="hidden bg-gray-500 hover:bg-gray-600 text-white font-bold px-6 py-2.5 rounded-xl shadow transition" aria-label="最初から">🔄 最初から</button>
+  </div>
+</div>
+
+<script>
+// Puzzle variants: each defines which switch (A=0, B=1, C=2) controls the bulb
+// and provides different hints / warm-up info
+const PUZZLES = [
+  {
+    correct: 0, // Switch A controls bulb
+    description: "古典パズル: スイッチAを数分ONにしてから消し、部屋2で確認",
+    hints: [
+      "ヒント1: スイッチを長時間ONにすると電球が熱くなる",
+      "ヒント2: ONのまま移動すると電球は光っている（熱い）。OFFにして移動すると消えている（熱いか冷たいか）",
+      "ヒント3: AをON→数分後OFF→部屋2移動。電球が消えていて熱ければA。AをOFFのまま移動して消えていて冷たければA以外"
+    ],
+    explanation: "スイッチAを長時間ONにしてから消すと、電球は消えているが熱い。BやCはOFFのまま→冷たい。この温度の違いで判別できる。",
+    warmup: { 0: 5, 1: 0, 2: 0 } // minutes each switch has been on
+  },
+  {
+    correct: 1, // Switch B
+    description: "スイッチBが電球を制御。熱さで判別",
+    hints: [
+      "ヒント1: どのスイッチを最初にONにすると電球が熱くなるかを考えよう",
+      "ヒント2: BをONにして数分待ち、次にOFFにして部屋2へ行くと電球は消えていて熱い",
+      "ヒント3: B以外（A, C）はOFFのまま→電球は消えていて冷たいはず"
+    ],
+    explanation: "BをON→数分経過→OFF→部屋2確認。電球が消えているのに熱ければBが正解。温度が手がかり。",
+    warmup: { 0: 0, 1: 5, 2: 0 }
+  },
+  {
+    correct: 2, // Switch C
+    description: "スイッチCが電球を制御",
+    hints: [
+      "ヒント1: まず1つのスイッチをONにして部屋2に移動してみよう（電球が光っているか確認）",
+      "ヒント2: 光っていればそのスイッチが正解。消えていれば残り2つを調べる",
+      "ヒント3: 2回目は別のスイッチをONにして移動。電球が消えていて熱ければ最初にONにしたスイッチが答え"
+    ],
+    explanation: "CをONにしたまま部屋2に移動→電球が光っていればC確定。または熱さ戦略でCをON→OFF→移動で熱い電球を確認。",
+    warmup: { 0: 0, 1: 0, 2: 5 }
+  },
+  { correct: 0, description: "スイッチAが制御。直接ONで移動して確認",
+    hints:["ヒント1: 最もシンプルな方法はスイッチを1つずつONにして移動すること","ヒント2: AをONにして移動→電球が光れば即A確定","ヒント3: 光らなければBかC。次はBをONにして再確認（ただし一度戻れない）"],
+    explanation:"AをONにしたまま部屋2に移動すると電球が光る。正解はA。", warmup:{0:5,1:0,2:0} },
+  { correct: 1, description: "スイッチBが制御",
+    hints:["ヒント1: 温度戦略を使おう","ヒント2: BをON→10分→OFF→移動。電球が消えていて熱ければB","ヒント3: 消えていて冷たければA か C"],
+    explanation:"BをONにしてから消すと電球は消灯するが熱い。正解はB。", warmup:{0:0,1:5,2:0} },
+  { correct: 2, description: "スイッチCが制御",
+    hints:["ヒント1: A・BをOFFのままCだけONにして移動","ヒント2: 電球が光っていればC","ヒント3: 消えていれば再考。熱さも確認しよう"],
+    explanation:"CをONにして移動すると電球が点灯。正解はC。", warmup:{0:0,1:0,2:5} },
+  { correct: 0, description: "AがON中に移動すると光る",
+    hints:["ヒント1: 一番手前のスイッチをONにしたまま移動","ヒント2: 光れば即確定","ヒント3: 熱い電球=直前まで点灯。冷たい=長時間OFF"],
+    explanation:"AをONのまま部屋2に移動。電球が光っている→Aが正解。", warmup:{0:5,1:0,2:0} },
+  { correct: 1, description: "Bが制御。温度戦略推奨",
+    hints:["ヒント1: まずAをONにして移動。消灯→冷たい=Aではない","ヒント2: 次にBをONにして温め、OFF→移動。熱い電球=B","ヒント3: それも違えばC"],
+    explanation:"BをONで温め→OFF→移動。電球が消えているが熱い→Bが正解。", warmup:{0:0,1:5,2:0} },
+  { correct: 2, description: "Cが制御",
+    hints:["ヒント1: 温度で判別する方法を考えよう","ヒント2: CをONにして5分→OFFにして移動","ヒント3: 電球が消えているが熱い場合Cが正解"],
+    explanation:"CをONにしてから消すと電球は消えているが熱い。正解はC。", warmup:{0:0,1:0,2:5} },
+  { correct: 0, description: "最後の問題: Aが制御",
+    hints:["ヒント1: シンプルに1つずつ試そう","ヒント2: AをONにしたまま移動","ヒント3: 光っていれば正解はA"],
+    explanation:"AをONにしたまま部屋2に移動。電球が光る→Aが正解。全10問クリア！", warmup:{0:5,1:0,2:0} }
+];
+
+const STORAGE_KEY = 'light-switch-puzzle';
+let puzzleIdx = 0;
+let switchStates = [false, false, false]; // A, B, C
+let inRoom2 = false;
+let hintsUsed = 0;
+let hintsLeft = 3;
+let score = 0;
+let answered = false;
+let currentPuzzle = null;
+
+function loadStorage() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY))||{}; } catch { return {}; } }
+function saveStorage(d) { try { localStorage.setItem(STORAGE_KEY,JSON.stringify(d)); } catch {} }
+
+function initPuzzle() {
+  currentPuzzle = PUZZLES[puzzleIdx];
+  switchStates = [false,false,false];
+  inRoom2 = false; hintsUsed = 0; hintsLeft = 3; answered = false;
+
+  document.getElementById('puzzle-num').textContent = `${puzzleIdx+1} / ${PUZZLES.length}`;
+  document.getElementById('hint-count').textContent = 3;
+  document.getElementById('hint-remain').textContent = 3;
+  document.getElementById('hints-shown').innerHTML = '';
+
+  // Reset rooms
+  document.getElementById('room1').classList.remove('hidden');
+  document.getElementById('room2').classList.add('hidden');
+  document.getElementById('move-btn').classList.remove('hidden');
+  document.getElementById('answer-section').classList.add('hidden');
+  document.getElementById('next-btn').classList.add('hidden');
+  document.getElementById('restart-btn').classList.add('hidden');
+  document.getElementById('answer-result').classList.add('hidden');
+  document.getElementById('answer-explanation').classList.add('hidden');
+  document.getElementById('room-tag').classList.remove('hidden');
+
+  // Reset switches
+  [0,1,2].forEach(i => {
+    const sw = document.getElementById(`sw-${i}`);
+    sw.className = 'switch-btn off';
+    sw.disabled = false;
+    sw.setAttribute('aria-pressed','false');
+    document.getElementById(`sw-label-${i}`).textContent = 'OFF';
+  });
+  document.getElementById('move-btn').disabled = false;
+  document.getElementById('switch-info').textContent = 'スイッチをON/OFFして部屋2へ移動しよう。移動後は戻れない！';
+
+  const st = loadStorage();
+  document.getElementById('best-score').textContent = st.best !== undefined ? st.best : '-';
+  document.getElementById('score').textContent = score;
+}
+
+function toggleSwitch(i) {
+  if (inRoom2 || answered) return;
+  switchStates[i] = !switchStates[i];
+  const sw = document.getElementById(`sw-${i}`);
+  sw.className = `switch-btn ${switchStates[i]?'on':'off'}`;
+  sw.setAttribute('aria-pressed', switchStates[i] ? 'true' : 'false');
+  document.getElementById(`sw-label-${i}`).textContent = switchStates[i] ? 'ON' : 'OFF';
+  // Animate
+  sw.classList.add('pop');
+  setTimeout(()=>sw.classList.remove('pop'),300);
+}
+
+function moveToRoom2() {
+  inRoom2 = true;
+  document.getElementById('move-btn').classList.add('hidden');
+  document.getElementById('room-tag').classList.add('hidden');
+  // Disable switches
+  [0,1,2].forEach(i => { document.getElementById(`sw-${i}`).disabled = true; });
+
+  // Determine bulb state
+  const correct = currentPuzzle.correct;
+  const swOnNow = switchStates[correct]; // is the correct switch ON?
+  const warmup = currentPuzzle.warmup[correct]; // was it warmed up (ON before)?
+
+  // Bulb state: ON if correct switch is ON
+  // Hot if correct switch had warmup (was ON before) regardless of current state
+  const bulbOn = swOnNow;
+  const bulbHot = warmup > 0 || swOnNow; // hot if was on OR currently on
+
+  // Reveal room 2
+  document.getElementById('room2').classList.remove('hidden');
+  updateBulbDisplay(bulbOn, bulbHot);
+
+  // Show answer section
+  document.getElementById('answer-section').classList.remove('hidden');
+  buildAnswerChoices();
+
+  document.getElementById('obs-info').textContent = `スイッチ状態: A=${switchStates[0]?'ON':'OFF'} / B=${switchStates[1]?'ON':'OFF'} / C=${switchStates[2]?'ON':'OFF'}`;
+  document.getElementById('switch-info').textContent = '部屋2に移動しました（戻れません）';
+}
+
+function updateBulbDisplay(isOn, isHot) {
+  const svg = document.getElementById('bulb-svg');
+  const glass = document.getElementById('bulb-glass');
+  const filament = document.getElementById('filament');
+  const shine = document.getElementById('bulb-shine');
+  const h1 = document.getElementById('heat1');
+  const h2 = document.getElementById('heat2');
+
+  if (isOn) {
+    glass.setAttribute('fill','#fef08a');
+    filament.setAttribute('stroke','#f59e0b');
+    shine.setAttribute('fill','rgba(251,191,36,0.35)');
+    h1.setAttribute('stroke','rgba(251,191,36,0.7)');
+    h2.setAttribute('stroke','rgba(251,191,36,0.7)');
+    svg.classList.add('bulb-glow');
+    document.getElementById('room2').classList.remove('dark');
+    document.getElementById('bulb-state').textContent = '💡 電球が光っています！（ONの状態）';
+    document.getElementById('bulb-state').className = 'text-lg font-bold text-yellow-300';
+    document.getElementById('heat-state').textContent = '熱い（現在通電中）';
+    document.getElementById('heat-state').className = 'text-sm text-orange-300 mt-1';
+  } else {
+    glass.setAttribute('fill','#374151');
+    filament.setAttribute('stroke','#9ca3af');
+    shine.setAttribute('fill','rgba(251,191,36,0)');
+    h1.setAttribute('stroke','transparent');
+    h2.setAttribute('stroke','transparent');
+    svg.classList.remove('bulb-glow');
+    document.getElementById('room2').classList.add('dark');
+    document.getElementById('bulb-state').textContent = '🔌 電球は消えています';
+    document.getElementById('bulb-state').className = 'text-lg font-bold text-gray-300';
+
+    if (isHot) {
+      // Warm indicator (orange tint)
+      glass.setAttribute('fill','#4b2e00');
+      filament.setAttribute('stroke','#d97706');
+      document.getElementById('heat-state').textContent = '🌡 熱い！（最近まで通電していた）';
+      document.getElementById('heat-state').className = 'text-sm text-orange-400 mt-1';
+    } else {
+      document.getElementById('heat-state').textContent = '❄ 冷たい（通電していなかった）';
+      document.getElementById('heat-state').className = 'text-sm text-blue-300 mt-1';
+    }
+  }
+}
+
+function buildAnswerChoices() {
+  const container = document.getElementById('answer-choices');
+  container.innerHTML = '';
+  const options = [
+    { label: 'スイッチ A', val: 0 },
+    { label: 'スイッチ B', val: 1 },
+    { label: 'スイッチ C', val: 2 }
+  ];
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = opt.label;
+    btn.setAttribute('aria-label', `答え: ${opt.label}`);
+    btn.onclick = () => selectAnswer(btn, opt.val);
+    container.appendChild(btn);
+  });
+}
+
+function selectAnswer(btn, val) {
+  if (answered) return;
+  answered = true;
+  const correct = currentPuzzle.correct;
+  const isCorrect = val === correct;
+
+  document.querySelectorAll('.choice-btn').forEach(b => {
+    b.disabled = true;
+    if (['A','B','C'][correct] && b.textContent.includes(['A','B','C'][correct])) b.classList.add('correct');
+  });
+
+  if (isCorrect) {
+    btn.classList.remove('wrong'); btn.classList.add('correct');
+    score++;
+    document.getElementById('score').textContent = score;
+  } else {
+    btn.classList.add('wrong');
+    // Highlight correct
+    document.querySelectorAll('.choice-btn').forEach(b => {
+      if (b.textContent === `スイッチ ${'ABC'[correct]}`) b.classList.add('correct');
+    });
+  }
+
+  const result = document.getElementById('answer-result');
+  result.textContent = isCorrect ? `🎉 正解！ スイッチ ${'ABC'[correct]} でした！` : `❌ 不正解。正解はスイッチ ${'ABC'[correct]} でした`;
+  result.className = `mt-3 text-center font-bold text-lg ${isCorrect?'text-green-600':'text-red-600'}`;
+  result.classList.remove('hidden');
+
+  const exp = document.getElementById('answer-explanation');
+  exp.textContent = currentPuzzle.explanation;
+  exp.classList.remove('hidden');
+
+  const st = loadStorage();
+  if (!st.best || score > st.best) { st.best = score; saveStorage(st); }
+  document.getElementById('best-score').textContent = st.best;
+
+  if (puzzleIdx + 1 < PUZZLES.length) {
+    document.getElementById('next-btn').classList.remove('hidden');
+  } else {
+    // Final result
+    document.getElementById('next-btn').classList.add('hidden');
+    document.getElementById('restart-btn').classList.remove('hidden');
+    result.textContent += `  全10問終了！ 合計: ${score} / ${PUZZLES.length}`;
+  }
+}
+
+function nextPuzzle() {
+  puzzleIdx++;
+  if (puzzleIdx >= PUZZLES.length) { restartAll(); return; }
+  initPuzzle();
+}
+
+function restartAll() {
+  puzzleIdx = 0; score = 0;
+  document.getElementById('score').textContent = 0;
+  initPuzzle();
+}
+
+function showHint() {
+  if (hintsLeft <= 0) return;
+  const hintIdx = hintsUsed;
+  if (hintIdx >= currentPuzzle.hints.length) return;
+  hintsUsed++; hintsLeft--;
+  document.getElementById('hint-count').textContent = hintsLeft;
+  document.getElementById('hint-remain').textContent = hintsLeft;
+
+  const hintEl = document.createElement('div');
+  hintEl.className = 'hint-step text-gray-700';
+  hintEl.textContent = currentPuzzle.hints[hintIdx];
+  document.getElementById('hints-shown').appendChild(hintEl);
+}
+
+initPuzzle();
+</script>
+</body>
+</html>
